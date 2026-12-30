@@ -249,7 +249,7 @@
     const L = [['sand', 'data-part="sand"', 'Sandbox', 'An endless world', [row('data-roam', 'sand', 'Enter the sandbox'), row('data-flood', 'storm', 'Start Flood tower'), row('data-page="jobs"', 'trophies', 'Challenges')]],
       ['house', 'data-part="house"', 'House', 'Build it and decorate it', [row('data-walk', 'you', 'Walk around'), row('data-build', 'maker', 'Build')]],
       ['casino', no ? 'data-page="slot"' : 'data-casino', 'Casino', no ? `Finish ${EXTRA.slot[0]} levels first` : 'Spend your coins', no ? [] : Tables.FLOORS.map((f, i) => row(`data-cfloor="${i}"`, 'casino', f.name, Tables.open(i) ? '' : 'Level ' + f.lv, !Tables.open(i)))]];
-    L.unshift(['plane', 'data-xopt="plane"', 'B-hop test', 'Practice, or watch how it is done', [row('data-plane', 'explore', 'The plane'), row('data-page="hopruns"', 'replays', 'B-hop replays')]]);
+    L.push(['plane', 'data-plane', 'The plane', 'A flat grid for practicing hops', [row('data-page="hopruns"', 'replays', 'B-hop replays')]]);
     $('explore').innerHTML = `<div class="hpics">${L.map(([k, a, n, s, l]) => `<div class="xcol">${tile(k, a, n, s, k === 'casino' && no)}${l.length ? `<button class="xmore" data-xopt="${k}" aria-expanded="${xopen.k === k}" aria-controls="xo-${k}">Options</button><div class="xopts" id="xo-${k}"${xopen.k === k ? '' : ' hidden'}>${l.join('')}</div>` : ''}</div>`).join('')}</div>`; Tiles.go();
   };
   $('explore').onclick = e => {

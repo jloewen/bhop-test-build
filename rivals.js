@@ -51,7 +51,7 @@ const Rivals = (() => {
     const key = d.id + (d.line ? d.line[1].slice(0, 40) : '') + k; if (kept.has(key)) return kept.get(key); if (!has(d)) return null; const keep = o => { if (kept.size > 8) kept.clear(); kept.set(key, o); return o; }, D = !d.line && Rivals.DATA[d.id], info = { rev: Levels.rev(d), rank: k, rags: {}, who: { ...WHO[k], name: nameOf(d, k) } }; if (D) return keep({ ...runOf(...D.slice(1 + k * 3, 4 + k * 3)), t: D[2 + k * 3], ...info });
     const L = lines(d).sort((a, b) => Math.abs(Math.log(T * RATE / (a.n - 1))) - Math.abs(Math.log(T * RATE / (b.n - 1))))[0]; return keep({ ...fit(L, T), t: T, ev: [], ...info });
   }
-  const from = (d, k, run) => ({ ...runOf(...run), t: run[1], rev: Levels.rev(d), rank: k, rags: {}, who: { ...WHO[k], name: WHO[k].name } }); // any other run in the same packing, for the b-hop test
+  const from = (d, k, run) => ({ ...runOf(...run), t: run[1], rev: Levels.rev(d), rank: k, rags: {}, who: WHO[k] }); // any other run in the same packing, for the B-hop replays
   const has = d => !!(d.line || !d.mine && Rivals.DATA[d.id] && Rivals.DATA[d.id][0] === Levels.rev(d));
   // When this recording goes through each gate, for the counter while you watch it
   function splits(t, gates) { const S = [0]; let j = 1; for (let n = 1; n < gates.length; n++) { const g = gates[n], side = i => [0, 1, 2].reduce((s, c) => s + (t.rows[i * N + c] - g.p[c]) * g.n[c], 0), near = i => Math.hypot(t.rows[i * N] - g.p[0], t.rows[i * N + 1] - g.p[1], t.rows[i * N + 2] - g.p[2]) < 70; let i = j; while (i < t.n && !(side(i - 1) <= 0 && side(i) > 0 && near(i))) i++; if (i >= t.n) S.push(n === gates.length - 1 ? t.t : 0); else { S.push(t.rows[i * N + 21]); j = i; } } return S; }
