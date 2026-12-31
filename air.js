@@ -1,7 +1,7 @@
 // How the body moves in the air. Only for the eye: it reads the runner and never changes them, so speed, steering, timing and ghosts stay the same.
 // The body has a turn of its own (Q) and a spin (w, in turns of the runner's own frame: x = head over heels, y = like a top, z = cartwheel). A jump throws it, falling pulls it head first, the ground brings it back
 const Air = (() => {
-  const ROWS = [['aOn', 'Tumble in the air'],
+  const ROWS = [['aOn', 'Tumble in the air'], ['fps', 'Frame rate, running', 4, 60, 1], ['aFps', 'Frame rate, in the air', 4, 60, 1],
     ['aFling', 'Thrown by a jump %', 0, 300, 10], ['aFlip', 'Head over heels %', 0, 300, 10], ['aTwist', 'Spinning like a top %', 0, 300, 10], ['aRoll', 'Cartwheels %', 0, 300, 10], ['aSteer', 'Steering turns %', 0, 300, 10], ['aReal', 'Rights itself %', 0, 200, 10],
     ['aFlail', 'Loose limbs %', 0, 200, 10], ['aDive', 'Head first fall %', 0, 200, 10], ['aDiveV', 'Dive at fall speed', 2, 50, 1], ['aBelly', 'Belly slide time', 0, 4, 0.1], ['aIn', 'Smooth takeoff', 0, 0.8, 0.02], ['aOut', 'Smooth landing', 0, 0.8, 0.02]];
   const USUAL = { aFling: 100, aFlip: 100, aTwist: 100, aRoll: 100, aSteer: 100, aReal: 70, aFlail: 100, aDive: 100, aDiveV: 14, aBelly: 1.2, aIn: 0.16, aOut: 0.2 };
@@ -69,14 +69,8 @@ const Air = (() => {
     if (L && tau > 0.01) { const e = 1 - Math.exp(-dt * 3.2 / tau), late = free ? e : e + (1 - e) * cl(1 - landed / 0.6); for (const q in o) if (typeof o[q] === 'number' && typeof L[q] === 'number') o[q] = L[q] + (o[q] - L[q]) * late; } L = o; return o;
   }
   let landed = 0;
-  return { ROWS, USUAL, step, pose, reset, Q, get set() { return set; }, use(S) { set = { on: S.aOn !== false }; for (const k in USUAL) set[k] = S[k]; }, get live() { return set.on && (on > 0.02 || landed > 0 || belly > 0); }, get dive() { return dive; }, get belly() { return belly; } };
+  return { ROWS, USUAL, step, pose, reset, Q, get set() { return set; }, use(S) { set = { on: S.aOn !== false }; for (const k in USUAL) set[k] = S[k]; set.fps = S.fps; set.aFps = S.aFps; }, seen(t) { L = t; }, get live() { return set.on && (on > 0.02 || landed > 0.35 || belly > 0); }, get dive() { return dive; }, get belly() { return belly; } };
 })();
-// The same settings in the small box of the pause menu, with ready-made sets on top. The real sliders do the work
+// Ready-made sets. The pages themselves are in airhelp.js
 Air.SETS = [['Off', { aOn: false }], ['Calm', { aFling: 60, aFlip: 60, aTwist: 50, aRoll: 50, aSteer: 60, aReal: 130, aFlail: 60, aDive: 80, aDiveV: 20 }], ['Usual', {}], ['Wild', { aFling: 200, aFlip: 150, aTwist: 160, aRoll: 160, aSteer: 180, aReal: 10, aFlail: 150, aDive: 80, aDiveV: 22 }]];
 Air.is = (S, o) => o.aOn === false ? S.aOn === false : S.aOn !== false && Object.keys(Air.USUAL).every(k => S[k] === (o[k] ?? Air.USUAL[k]));
-Air.quick = (el, S, done) => {
-  const tabs = () => Air.SETS.map(([n, o]) => `<button data-aset="${n}" aria-pressed="${Air.is(S, o)}">${n}</button>`).join('');
-  el.innerHTML = `<section><h3>How the body moves in the air</h3><div class="qtwo aset" style="grid-template-columns:repeat(4,1fr)" role="group" aria-label="Ready-made settings">${tabs()}</div>${Air.ROWS.slice(1).map(([k, n, a, b, s]) => `<div class="qr"><label for="q-${k}">${n}</label><div class="qbar"><input type="range" id="q-${k}" data-ar="${k}" min="${a}" max="${b}" step="${s}" value="${S[k]}" style="--f:${(S[k] - a) / (b - a) * 100}%"><output>${+S[k]}</output></div></div>`).join('')}</section>`; const box = el.firstChild;
-  box.oninput = e => { const k = e.target.dataset.ar; if (!k) return; e.stopPropagation(); const r = document.getElementById('t-' + k); r.value = e.target.value; r.dispatchEvent(new Event('input', { bubbles: true })); e.target.style.setProperty('--f', (r.value - r.min) / (r.max - r.min) * 100 + '%'); e.target.nextElementSibling.textContent = +r.value; box.querySelector('.aset').innerHTML = tabs(); };
-  box.onclick = e => { const n = e.target.closest('button')?.dataset.aset; if (!n) return; e.stopPropagation(); const o = Air.SETS.find(s => s[0] === n)[1]; S.aOn = o.aOn !== false; if (S.aOn) Object.assign(S, Air.USUAL, o); done(); const y = el.scrollTop; Air.quick(el, S, done); el.scrollTop = y; el.querySelector(`[data-aset="${n}"]`).focus(); };
-};

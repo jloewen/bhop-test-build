@@ -443,6 +443,7 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
   // Eight-key run. One leg's story, the other is half a cycle behind: reach, load, stand, push, toe-off, fold, pass, knee.
   const RUNH = [44, 24, 0, -24, -42, -18, 28, 66], RUNK = [12, 36, 26, 8, 22, 98, 116, 78], RUNL = [0, -0.02, 0, 0.05, 0.07, -0.02, 0, 0.05];
   function runPose(key, s) {
+    if (key % 1) { const k = Math.floor(key), f = key - k, o = runPose(k, s), n = runPose(k + 1, s); for (const q in o) if (typeof o[q] === 'number') o[q] += (n[q] - o[q]) * f; return o; }
     const a = key % 8, b = (a + 4) % 8, r = Math.min(1, 0.35 + s / 16), f = Math.min(1, Math.max(0, (s - 20) / 12)), mix = (x, y) => x + (y - x) * f;
     // Past ~20 m/s the upper body tips over and the arms trail behind
     return P({ lift: RUNL[a] * r + 0.03, lean: mix(6 + 9 * r, 46), bend: mix(6, 12), nod: mix(-6, -36), twist: mix((RUNH[a] - RUNH[b]) * 0.17, 0), Lh: RUNH[a] * r + f * 8, Lk: RUNK[a] * (0.4 + 0.6 * r), Rh: RUNH[b] * r + f * 8, Rk: RUNK[b] * (0.4 + 0.6 * r),
@@ -453,14 +454,16 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
   let beat = 0, held = 1, face = Math.PI, flip = 0, flipDir = 1, stride = 0, act = '', actB = 0, stateB = 0, lastSt = '', D = Math.PI / 180;
   const angDelta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)), cos = d => Math.cos(d * D);
   const play = n => { act = n; actB = 0; held = 1; };
+  // A high frame rate shows the steps between the poses. The things that count in frames keep to their old pace
+  let fine = false, beatF = 0, airHeld = 0; const paceOf = () => Math.min(C.fps, 16), leg = () => fine ? stride : stride | 0;
   function choose(pl) {
-    const s = pl.speed, st = pl.state, vy = pl.v.y, at = (list, i) => list[Math.min(list.length - 1, i)], loop = (list, every = 1) => list[(beat / every | 0) % list.length];
+    const s = pl.speed, st = pl.state, vy = pl.v.y, at = (list, i) => list[Math.min(list.length - 1, i | 0)], loop = (list, every = 1) => list[(beat / every | 0) % list.length];
     if (C.act) return P(C.act); // somebody else is posing them
     if (pl.trick) return P({ ...AIR, ...Tricks.at(pl.trick.id, pl.trick.t).pose });
     if (st === 'grind') { const r = pl.rail; if (r && r.under > 0.45) { const p = { ...loop(POSE.under, 3) }; p.roll = r.lean * 30; return p; } const p = { ...(pl.inp && pl.inp.slide ? POSE.tucked[0] : loop(POSE.grind, 3)) }; if (r) { p.roll = r.lean * 26; p.lean += Math.abs(r.lean) * 6; } return p; }
-    if (st === 'ceil') { const p = runPose(stride | 0, s); p.y = HIP; return p; }
+    if (st === 'ceil') { const p = runPose(leg(), s); p.y = HIP; return p; }
     if (st === 'slide' && pl.drift > 15) { const p = { ...loop(POSE.slide, 2) }, k = Math.min(1, pl.drift / TUNE.driftFull); p.roll = -pl.driftWay * (12 + 16 * k); p.twist = pl.driftWay * 22; return p; }
-    if (pl.getup > 0 && s < 4) return at(POSE.getup, stateB / Math.max(1, C.fps * 0.12) | 0);
+    if (pl.getup > 0 && s < 4) return at(POSE.getup, stateB / Math.max(1, paceOf() * 0.12) | 0);
     if (st === 'crash') return POSE.splat[0];
     if (st === 'hang') return at(POSE.hang, stateB);
     if (st === 'mantle') return pl.man && !pl.man.ledge ? POSE.vault[0] : at(POSE.climb, stateB);
@@ -468,18 +471,18 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
     if (st === 'swing') return { ...loop(POSE.under, 4) };
     if (st === 'surf') { const p = { ...loop(POSE.slide, 3) }, n = pl.surfN; if (n) p.roll = 30 * Math.sign(n.x * Math.cos(face) - n.z * Math.sin(face)); return p; }
     if (st === 'slide') return loop(POSE.slide, 2);
-    if (st === 'wall') { const p = runPose(stride | 0, Math.min(s, 15)), side = Math.sign(pl.wall.x * Math.cos(face) - pl.wall.z * Math.sin(face)); p.y = HIP - 0.04; p.roll = -26 * side; p[side > 0 ? 'Lo' : 'Ro'] = 78; p[side > 0 ? 'Le' : 'Re'] = 22; return p; }
+    if (st === 'wall') { const p = runPose(leg(), Math.min(s, 15)), side = Math.sign(pl.wall.x * Math.cos(face) - pl.wall.z * Math.sin(face)); p.y = HIP - 0.04; p.roll = -26 * side; p[side > 0 ? 'Lo' : 'Ro'] = 78; p[side > 0 ? 'Le' : 'Re'] = 22; return p; }
     if (st === 'air') {
       if (pl.drop) return loop(POSE.drop);
       if (flip > 0.12) return POSE.tuck[0];
-      if (act === 'kick' && actB < C.fps * 0.22) return POSE.kick[0];
+      if (act === 'kick' && actB < paceOf() * 0.22) return POSE.kick[0];
       if (vy > 7.5) return POSE.launch[0]; if (vy > 3) return POSE.rise[0]; if (vy > -4) return POSE.apex[0];
       return vy > -19 ? loop(POSE.fall, 2) : loop(POSE.dive);
     }
     if (act === 'land' && actB < (s < 6 ? 3 : 1)) return at(POSE.land, actB);
     const i = pl.inp, wl = Math.hypot(i.x || 0, i.z || 0);
     if (s > 3 && (wl < 0.1 || (pl.v.x * i.x + pl.v.z * i.z) < -0.3 * s * wl)) return POSE.skid[0];
-    return s < 0.6 ? loop(POSE.idle, Math.max(1, C.fps * 0.55 | 0)) : runPose(stride | 0, s);
+    return s < 0.6 ? loop(POSE.idle, Math.max(1, paceOf() * 0.55 | 0)) : runPose(leg(), s);
   }
   // The tumble goes on top of whatever turn the body already has, on every drawn frame (air.js)
   let chosen = null; const thrown = () => { spin.quaternion.premultiply(Air.Q); }, airLook = pl => { if (C.act && C.act.face !== undefined) face = C.act.face; else if (pl.speed > 0.6 && !pl.hang && !pl.crash) face = Math.atan2(pl.v.x, pl.v.z); };
@@ -487,13 +490,13 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
     const s = pl.speed; stride += Math.min(s / (3.2 + s * 0.22) * 8, 22) * dt;
     flip = pl.ground || pl.trick || pl.hang || pl.man || pl.rag || pl.crash ? 0 : Math.max(0, flip - dt / 0.5);
     held += dt; Air.step(pl, face, dt, !!C.act); if (pl.rag) tumble(pl); else low = 0; if (!pl.rag) root.position.copy(pos); scarf.mesh.position.copy(pos);
-    const rate = C.fps * (pl.rag ? 0.6 : C.build !== null && C.build !== undefined ? 0.75 : pl.trick || tween ? 1.6 : 1); if (held < 1 / rate) { if (Air.live && chosen) { airLook(pl); strike(Air.pose(chosen, pl, dt), pl, true); thrown(); if (C.giant) root.scale.multiplyScalar(C.giant); root.updateMatrixWorld(true); scarf.update(dt, pl); } return; } const step = Math.min(held, 0.2); held = held > 0.5 ? 0 : held % (1 / rate); beat++; fidget(step);
-    if (pl.state !== lastSt) { lastSt = pl.state; stateB = 0; } else stateB++;
+    const rate = C.fps * (pl.rag ? 0.6 : C.build !== null && C.build !== undefined ? 0.75 : pl.trick || tween ? 1.6 : 1); airHeld = Air.live ? airHeld + dt : 0; const due = Air.live && (C.airFps >= 60 || airHeld >= 1 / C.airFps); if (held < 1 / rate) { if (due && chosen) { const dt = Math.min(airHeld, 0.25); airHeld = C.airFps >= 60 ? 0 : airHeld % (1 / C.airFps); airLook(pl); strike(Air.pose(chosen, pl, dt), pl, true); thrown(); if (C.giant) root.scale.multiplyScalar(C.giant); root.updateMatrixWorld(true); scarf.update(dt, pl); } return; } const step = Math.min(held, 0.2); held = held > 0.5 ? 0 : held % (1 / rate); const pace = paceOf() / C.fps; beatF += pace; beat = beatF | 0; fidget(step);
+    if (pl.state !== lastSt) { lastSt = pl.state; stateB = 0; } else stateB += pace;
     const wide = pl.crash || pl.rag ? 1.5 : 1, shut = !pl.rag && beat % 41 < 2 ? 0.12 : 1; for (const e of eyes) e.scale.set(wide, (wide > 1 ? 1.4 : 1) * shut, 1);
     if (pl.rag) { flop(pl.rag); tumble(pl); }
     else {
       chest.position.x = head.position.x = 0; if (pl.hang || pl.crash) face = Math.atan2(-pl.wall.x, -pl.wall.z); else airLook(pl);
-      const live = Air.live; chosen = ease(choose(pl), pl); strike(live ? Air.pose(chosen, pl, dt) : chosen, pl, true); if (live) thrown(); actB++; if (C.giant) root.scale.multiplyScalar(C.giant);
+      const live = Air.live; fine = C.fps > 20; chosen = ease(choose(pl), pl); fine = false; if (!live) { Air.seen(chosen); strike(chosen, pl, true); } else if (due) { strike(Air.pose(chosen, pl, Math.min(airHeld, 0.25)), pl, true); thrown(); airHeld = C.airFps >= 60 ? 0 : airHeld % (1 / C.airFps); } actB += pace; if ((!live || due) && C.giant) root.scale.multiplyScalar(C.giant);
     }
     if (bob || bobV) { bobV -= (bob * 190 + bobV * 11) * step; bob = Math.max(-0.05, Math.min(0.3, bob + bobV * step)); if (Math.abs(bob) + Math.abs(bobV) < 0.004) bob = bobV = 0; } hat.position.y = 0.5575 + Math.max(0, bob); // a hat hops when you land
     piece(); root.updateMatrixWorld(true); scarf.update(Air.live ? dt : step, pl); ghost();
