@@ -481,20 +481,22 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
     if (s > 3 && (wl < 0.1 || (pl.v.x * i.x + pl.v.z * i.z) < -0.3 * s * wl)) return POSE.skid[0];
     return s < 0.6 ? loop(POSE.idle, Math.max(1, C.fps * 0.55 | 0)) : runPose(stride | 0, s);
   }
+  // The tumble goes on top of whatever turn the body already has, on every drawn frame (air.js)
+  let chosen = null; const thrown = () => { spin.quaternion.premultiply(Air.Q); }, airLook = pl => { if (C.act && C.act.face !== undefined) face = C.act.face; else if (pl.speed > 0.6 && !pl.hang && !pl.crash) face = Math.atan2(pl.v.x, pl.v.z); };
   function animate(pl, dt) {
     const s = pl.speed; stride += Math.min(s / (3.2 + s * 0.22) * 8, 22) * dt;
     flip = pl.ground || pl.trick || pl.hang || pl.man || pl.rag || pl.crash ? 0 : Math.max(0, flip - dt / 0.5);
-    held += dt; if (pl.rag) tumble(pl); else low = 0; if (!pl.rag) root.position.copy(pos); scarf.mesh.position.copy(pos);
-    const rate = C.fps * (pl.rag ? 0.6 : C.build !== null && C.build !== undefined ? 0.75 : pl.trick || tween ? 1.6 : 1); if (held < 1 / rate) return; const step = Math.min(held, 0.2); held = held > 0.5 ? 0 : held % (1 / rate); beat++; fidget(step);
+    held += dt; Air.step(pl, face, dt, !!C.act); if (pl.rag) tumble(pl); else low = 0; if (!pl.rag) root.position.copy(pos); scarf.mesh.position.copy(pos);
+    const rate = C.fps * (pl.rag ? 0.6 : C.build !== null && C.build !== undefined ? 0.75 : pl.trick || tween ? 1.6 : 1); if (held < 1 / rate) { if (Air.live && chosen) { airLook(pl); strike(Air.pose(chosen, pl, dt), pl, true); thrown(); if (C.giant) root.scale.multiplyScalar(C.giant); root.updateMatrixWorld(true); scarf.update(dt, pl); } return; } const step = Math.min(held, 0.2); held = held > 0.5 ? 0 : held % (1 / rate); beat++; fidget(step);
     if (pl.state !== lastSt) { lastSt = pl.state; stateB = 0; } else stateB++;
     const wide = pl.crash || pl.rag ? 1.5 : 1, shut = !pl.rag && beat % 41 < 2 ? 0.12 : 1; for (const e of eyes) e.scale.set(wide, (wide > 1 ? 1.4 : 1) * shut, 1);
     if (pl.rag) { flop(pl.rag); tumble(pl); }
     else {
-      chest.position.x = head.position.x = 0; if (pl.hang || pl.crash) face = Math.atan2(-pl.wall.x, -pl.wall.z); else if (C.act && C.act.face !== undefined) face = C.act.face; else if (s > 0.6) face = Math.atan2(pl.v.x, pl.v.z);
-      strike(ease(choose(pl), pl), pl, true); actB++; if (C.giant) root.scale.multiplyScalar(C.giant);
+      chest.position.x = head.position.x = 0; if (pl.hang || pl.crash) face = Math.atan2(-pl.wall.x, -pl.wall.z); else airLook(pl);
+      const live = Air.live; chosen = ease(choose(pl), pl); strike(live ? Air.pose(chosen, pl, dt) : chosen, pl, true); if (live) thrown(); actB++; if (C.giant) root.scale.multiplyScalar(C.giant);
     }
     if (bob || bobV) { bobV -= (bob * 190 + bobV * 11) * step; bob = Math.max(-0.05, Math.min(0.3, bob + bobV * step)); if (Math.abs(bob) + Math.abs(bobV) < 0.004) bob = bobV = 0; } hat.position.y = 0.5575 + Math.max(0, bob); // a hat hops when you land
-    piece(); root.updateMatrixWorld(true); scarf.update(step, pl); ghost();
+    piece(); root.updateMatrixWorld(true); scarf.update(Air.live ? dt : step, pl); ghost();
   }
   // Coming back at a checkpoint: a bad signal. The pieces jump about on a coarse grid, stretched into slabs, drop out for a beat, and snap into place one after the other
   const PIECES = () => [[chest, 0, 1.1, -0.6, 0], [LL.u, 2.4, -0.4, 0.8, 0.12], [LR.u, -2.4, -0.4, 0.8, 0.24], [AL.u, 2.6, 1.4, 0, 0.36], [AR.u, -2.6, 1.4, 0, 0.48], [head, 0, 3, 0.4, 0.58]]; let home = null;
