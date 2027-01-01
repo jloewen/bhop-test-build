@@ -695,6 +695,7 @@ class Player {
 
   toy(k) { this.emit('toy', k); this.score('toy:' + k, 0.8, World.TOYS[k].name); }
   land(n, impact) {
+    if (n.y > 0.6 && this.airT > 0.12) this.lands = (this.lands || 0) + 1; // only for the drawing. Little bumps on a slope are no landing
     this.air0 = this.airT; this.solid = 0; this.hopped = false; this.hopBad = false; if (this.tapAir >= 0 && this.tapAir < 0.4 && this.buf <= 0 && this.air0 > 0.25) this.hopNote(-this.tapAir, false); this.tapAir = -1;
     this.lastWall = null; this.fat = 1; this.wallHops = 0; this.wallRun = 0; this.wallT = 0; this.grip = 1; this.ceilKey = null; this.lastRail = null;
     if (this.carry) { if (this.speed > 4 && this.carry > this.speed) { this.pool = Math.max(this.pool, this.carry - this.speed); this.quick = 6; } this.carry = 0; } // the speed you took off with comes back over about a third of a second

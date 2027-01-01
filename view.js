@@ -471,15 +471,16 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
     if (st === 'surf') { const p = { ...loop(POSE.slide, 3) }, n = pl.surfN; if (n) p.roll = 30 * Math.sign(n.x * Math.cos(face) - n.z * Math.sin(face)); return p; }
     if (st === 'slide') return loop(POSE.slide, 2);
     if (st === 'wall') { const p = runPose(leg(), Math.min(s, 15)), side = Math.sign(pl.wall.x * Math.cos(face) - pl.wall.z * Math.sin(face)); p.y = HIP - 0.04; p.roll = -26 * side; p[side > 0 ? 'Lo' : 'Ro'] = 78; p[side > 0 ? 'Le' : 'Re'] = 22; return p; }
+    if (st === 'air' && Air.set.on && Air.since < Math.max(0.09, 1 / C.fps) && s > 4 && !pl.trick) return runPose(leg(), s); // the step of a hop
     if (st === 'air') {
       if (pl.drop) return loop(POSE.drop);
       if (act === 'kick' && actB < paceOf() * 0.22) return POSE.kick[0];
       if (vy > 7.5) return POSE.launch[0]; if (vy > 3) return POSE.rise[0]; if (vy > -4) return POSE.apex[0];
       return vy > -19 ? loop(POSE.fall, 2) : loop(POSE.dive);
     }
-    if (act === 'land' && actB < (s < 6 ? 3 : 1)) return at(POSE.land, actB);
+    if (act === 'land' && s < 6 && actB < 3) return at(POSE.land, actB);
     const i = pl.inp, wl = Math.hypot(i.x || 0, i.z || 0);
-    if (s > 3 && (wl < 0.1 || (pl.v.x * i.x + pl.v.z * i.z) < -0.3 * s * wl)) return POSE.skid[0];
+    if (s > 3 && !(pl.solid < 0.3) && (wl < 0.1 || (pl.v.x * i.x + pl.v.z * i.z) < -0.3 * s * wl)) return POSE.skid[0];
     return s < 0.6 ? loop(POSE.idle, Math.max(1, paceOf() * 0.55 | 0)) : runPose(leg(), s);
   }
   // The tumble goes on top of whatever turn the body already has, on every drawn frame (air.js)
@@ -487,7 +488,7 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
   function animate(pl, dt) {
     const s = pl.speed; stride += Math.min(s / (3.2 + s * 0.22) * 8, 22) * dt;
     held += dt; Air.facing(pl, face, dt); Air.step(pl, dt, !!C.act); if (pl.rag) tumble(pl); else low = 0; if (!pl.rag) root.position.copy(pos).add(Air.shift); scarf.mesh.position.copy(pos);
-    const loose = !!(pl.rag || pl.crash), rate = (pl.rag ? Math.min(C.fps, 12) : C.fps) * (pl.rag ? 0.6 : C.build !== null && C.build !== undefined ? 0.75 : pl.trick || tween ? 1.6 : 1); airHeld = Air.live ? airHeld + dt : 0; const due = !loose && Air.live && (C.airFps >= 60 || airHeld >= 1 / C.airFps); if (held < 1 / rate) { if (due && chosen) { const dt = Math.min(airHeld, 0.25); airHeld = C.airFps >= 60 ? 0 : airHeld % (1 / C.airFps); airLook(pl); strike(Air.pose(chosen, pl, dt), pl, true); thrown(); if (C.giant) root.scale.multiplyScalar(C.giant); root.updateMatrixWorld(true); scarf.update(dt, pl); } return; } const step = Math.min(held, 0.2); held = held > 0.5 ? 0 : held % (1 / rate); const pace = paceOf() / C.fps; beatF += pace; beat = beatF | 0; fidget(step);
+    const loose = !!(pl.rag || pl.crash), rate = (pl.rag ? Math.min(C.fps, 12) : C.fps) * (pl.rag ? 0.6 : C.build !== null && C.build !== undefined ? 0.75 : pl.trick || tween ? 1.6 : 1); if (Air.touched && !loose) { held = Math.max(held, 1 / rate); airHeld = Math.max(airHeld, 1 / C.airFps); } /* the feet are down: show it now, not at the next picture */ airHeld = Air.live ? airHeld + dt : 0; const due = !loose && Air.live && (C.airFps >= 60 || airHeld >= 1 / C.airFps); if (held < 1 / rate) { if (due && chosen) { const dt = Math.min(airHeld, 0.25); airHeld = C.airFps >= 60 ? 0 : airHeld % (1 / C.airFps); airLook(pl); strike(Air.pose(chosen, pl, dt), pl, true); thrown(); if (C.giant) root.scale.multiplyScalar(C.giant); root.updateMatrixWorld(true); scarf.update(dt, pl); } return; } const step = Math.min(held, 0.2); held = held > 0.5 ? 0 : held % (1 / rate); const pace = paceOf() / C.fps; beatF += pace; beat = beatF | 0; fidget(step);
     if (pl.state !== lastSt) { lastSt = pl.state; stateB = 0; } else stateB += pace;
     const wide = pl.crash || pl.rag ? 1.5 : 1, shut = !pl.rag && beat % 41 < 2 ? 0.12 : 1; for (const e of eyes) e.scale.set(wide, (wide > 1 ? 1.4 : 1) * shut, 1);
     if (pl.rag) { flop(pl.rag); tumble(pl); }
@@ -512,7 +513,7 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
     if (tween && shown) { const w = tween === 2 ? 0.4 : 0.7, o = { ...t }; for (const q in TWEEN) { if (t[q] == null) continue; const a = shown[q] ?? t[q]; o[q] = a + (t[q] - a) * w; } o.back = turned.map(a => near0(a) * (1 - w)); tween--; t = o; } shown = t; return t;
   }
   // An arm by where its hand is (see poses.js)
-  const armX = V3(), armY = V3(), armZ = V3(), armM = new THREE.Matrix4();
+  const armX = V3(), armY = V3(), armZ = V3(), armM = new THREE.Matrix4(), gripQ = new THREE.Quaternion();
   function reachFor(A, H, sd) {
     const { elbow: E, hand: P } = Poses.arm(H); armY.set((0.16 - E[0]) * sd, 0.2 - E[1], -E[2]).normalize(); armZ.set((P[0] - E[0]) * sd, P[1] - E[1], P[2] - E[2]).normalize(); const e = Math.acos(Math.max(-1, Math.min(1, -armZ.dot(armY)))); armZ.addScaledVector(armY, -armZ.dot(armY)); if (armZ.lengthSq() < 1e-6) armZ.set(0, 0, 1).addScaledVector(armY, -armY.z); armZ.normalize(); armX.crossVectors(armY, armZ); A.u.quaternion.setFromRotationMatrix(armM.makeBasis(armX, armY, armZ)); A.l.rotation.set(-e, 0, 0);
   }
@@ -524,7 +525,7 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
       spin.position.y = MID; spin.rotation.set(0, 0, t.roll * D); if (T) spin.rotation.set(...Tricks.at(T.id, T.t).rot); else if (pl.state === 'ceil') spin.rotation.z = Math.PI; if (t.back) { const r = spin.rotation; r.set(r.x + t.back[0], r.y + t.back[1], r.z + t.back[2]); } if (me) turned = T ? [spin.rotation.x, spin.rotation.y, spin.rotation.z] : t.back || [0, 0, 0]; pelvis.position.y = y - MID;
       pelvis.rotation.set(t.lean * D, 0, 0); chest.rotation.set(t.bend * D, turn, 0); neck.rotation.set(0, 0, 0); head.rotation.set((t.nod - t.bend * 0.4) * D, -turn - side * 0.85, 0);
       const up = (t.lean + t.bend) * 0.45;
-      for (const [A, a, o, e, sd] of [[AL, t.La, t.Lo, t.Le, 1], [AR, t.Ra, t.Ro, t.Re, -1]]) { A.u.rotation.set(-(a + up) * D, 0, o * sd * D, 'ZXY'); A.l.rotation.set(-e * D, 0, 0); const H = sd > 0 ? t.HL : t.HR; if (H) reachFor(A, H, sd); }
+      for (const [A, a, o, e, sd] of [[AL, t.La, t.Lo, t.Le, 1], [AR, t.Ra, t.Ro, t.Re, -1]]) { A.u.rotation.set(-(a + up) * D, 0, o * sd * D, 'ZXY'); A.l.rotation.set(-e * D, 0, 0); let H = sd > 0 ? t.HL : t.HR; if (H) { if (typeof H === 'function') H = H(); reachFor(A, H, sd); } if (H && H.q) { gripQ.copy(A.u.quaternion).multiply(A.l.quaternion).invert().multiply(H.q); A.e.quaternion.identity().slerp(gripQ, H.k); A.square = true; } else if (A.square) { A.square = false; A.e.quaternion.identity(); } }
       for (const [L, h, k, o, sd] of [[LL, t.Lh, t.Lk, t.Ls, 1], [LR, t.Rh, t.Rk, t.Rs, -1]]) { L.u.rotation.set(-(h + t.lean) * D, 0, o * sd * D); L.l.rotation.set(k * D, 0, 0); L.e.rotation.set((h - k) * 0.55 * D, 0, 0); }
   }
   // Your best run, racing you: the same figure posed a second time, copied, and drawn as a see-through chequer
