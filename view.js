@@ -424,7 +424,6 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
     fall: [P({ ...AIR, lean: 8, La: 14, Lo: 104, Le: 22, Ra: -8, Ro: 122, Re: 30, Lh: 42, Lk: 55, Rh: -8, Rk: 42 }), P({ ...AIR, lean: 8, La: -8, Lo: 122, Le: 30, Ra: 14, Ro: 104, Re: 22, Lh: 36, Lk: 48, Rh: -14, Rk: 52 })],
     dive: [P({ ...AIR, lean: 4, bend: 10, La: 165, Lo: 28, Le: 15, Ra: 158, Ro: 32, Re: 20, Lh: 40, Lk: 22, Rh: 14, Rk: 28, sq: 1.08 }), P({ ...AIR, lean: 4, bend: 10, La: 156, Lo: 36, Le: 22, Ra: 168, Ro: 26, Re: 12, Lh: 36, Lk: 26, Rh: 18, Rk: 22, sq: 1.08 })],
     drop: [P({ ...AIR, lean: 2, bend: -4, La: 172, Lo: 16, Le: 6, Ra: 172, Ro: 16, Re: 6, Lh: 6, Lk: 4, Rh: 26, Rk: 48, nod: 16, sq: 1.12 }), P({ ...AIR, lean: 5, bend: -4, La: 164, Lo: 22, Le: 12, Ra: 164, Ro: 22, Re: 12, Lh: 8, Lk: 8, Rh: 30, Rk: 56, nod: 16, sq: 1.1 })], // feet first, arms streaming up
-    tuck: [P({ ...AIR, lean: 38, bend: 32, La: 75, Le: 95, Ra: 75, Re: 95, Lh: 118, Lk: 132, Rh: 112, Rk: 128, nod: 25 })],
     land: [P({ lean: 42, bend: 22, La: -35, Lo: 42, Le: 20, Ra: -35, Ro: 42, Re: 20, Lh: 82, Lk: 128, Rh: 62, Rk: 122, sq: 0.84 }), P({ lean: 26, bend: 14, La: -15, Lo: 30, Le: 30, Ra: -15, Ro: 30, Re: 30, Lh: 48, Lk: 78, Rh: 30, Rk: 72, sq: 0.95 })],
     dash: [P({ lean: 62, bend: 8, La: -72, Lo: 14, Le: 4, Ra: -84, Ro: 14, Re: 4, Lh: 74, Lk: 62, Rh: -52, Rk: 8, nod: -48, sq: 0.9 }), P({ lean: 54, bend: 10, La: -80, Lo: 20, Le: 8, Ra: -68, Ro: 20, Re: 8, Lh: 58, Lk: 40, Rh: -44, Rk: 26, nod: -42 })],
     airdash: [P({ ...AIR, lean: 80, La: 172, Lo: 8, Le: 4, Ra: -70, Ro: 12, Re: 6, Lh: -78, Lk: 6, Rh: -62, Rk: 34, nod: -60 })],
@@ -451,11 +450,11 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
   }
 
   // Poses snap from key to key at C.fps; everything between keys is deliberately missing.
-  let beat = 0, held = 1, face = Math.PI, flip = 0, flipDir = 1, stride = 0, act = '', actB = 0, stateB = 0, lastSt = '', D = Math.PI / 180;
+  let beat = 0, held = 1, face = Math.PI, stride = 0, act = '', actB = 0, stateB = 0, lastSt = '', D = Math.PI / 180;
   const angDelta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)), cos = d => Math.cos(d * D);
   const play = n => { act = n; actB = 0; held = 1; };
   // A high frame rate shows the steps between the poses. The things that count in frames keep to their old pace
-  let fine = false, beatF = 0, airHeld = 0; const paceOf = () => Math.min(C.fps, 16), leg = () => fine ? stride : stride | 0;
+  const fine = { on: false }; let beatF = 0, airHeld = 0; const paceOf = () => Math.min(C.fps, 16), leg = () => fine.on ? stride : stride | 0;
   function choose(pl) {
     const s = pl.speed, st = pl.state, vy = pl.v.y, at = (list, i) => list[Math.min(list.length - 1, i | 0)], loop = (list, every = 1) => list[(beat / every | 0) % list.length];
     if (C.act) return P(C.act); // somebody else is posing them
@@ -474,7 +473,6 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
     if (st === 'wall') { const p = runPose(leg(), Math.min(s, 15)), side = Math.sign(pl.wall.x * Math.cos(face) - pl.wall.z * Math.sin(face)); p.y = HIP - 0.04; p.roll = -26 * side; p[side > 0 ? 'Lo' : 'Ro'] = 78; p[side > 0 ? 'Le' : 'Re'] = 22; return p; }
     if (st === 'air') {
       if (pl.drop) return loop(POSE.drop);
-      if (flip > 0.12) return POSE.tuck[0];
       if (act === 'kick' && actB < paceOf() * 0.22) return POSE.kick[0];
       if (vy > 7.5) return POSE.launch[0]; if (vy > 3) return POSE.rise[0]; if (vy > -4) return POSE.apex[0];
       return vy > -19 ? loop(POSE.fall, 2) : loop(POSE.dive);
@@ -485,18 +483,17 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
     return s < 0.6 ? loop(POSE.idle, Math.max(1, paceOf() * 0.55 | 0)) : runPose(leg(), s);
   }
   // The tumble goes on top of whatever turn the body already has, on every drawn frame (air.js)
-  let chosen = null; const thrown = () => { spin.quaternion.premultiply(Air.Q); }, airLook = pl => { if (C.act && C.act.face !== undefined) face = C.act.face; else if (pl.speed > 0.6 && !pl.hang && !pl.crash) face = Math.atan2(pl.v.x, pl.v.z); };
+  let chosen = null; const thrown = () => { spin.quaternion.premultiply(Air.Q); }, airLook = pl => { if (C.act && C.act.face !== undefined) face = C.act.face; else if (pl.speed > 0.6 && !pl.hang && !pl.crash) face = Air.heading; }; Air.reach = t => { const r = (h, k) => THIGH * cos(h) + SHIN * cos(h - k) + 0.055; return Math.max(r(t.Lh, t.Lk), r(t.Rh, t.Rk)) + t.lift; };
   function animate(pl, dt) {
     const s = pl.speed; stride += Math.min(s / (3.2 + s * 0.22) * 8, 22) * dt;
-    flip = pl.ground || pl.trick || pl.hang || pl.man || pl.rag || pl.crash ? 0 : Math.max(0, flip - dt / 0.5);
-    held += dt; Air.step(pl, face, dt, !!C.act); if (pl.rag) tumble(pl); else low = 0; if (!pl.rag) root.position.copy(pos); scarf.mesh.position.copy(pos);
+    held += dt; Air.facing(pl, face, dt); Air.step(pl, dt, !!C.act); if (pl.rag) tumble(pl); else low = 0; if (!pl.rag) root.position.copy(pos); scarf.mesh.position.copy(pos);
     const rate = C.fps * (pl.rag ? 0.6 : C.build !== null && C.build !== undefined ? 0.75 : pl.trick || tween ? 1.6 : 1); airHeld = Air.live ? airHeld + dt : 0; const due = Air.live && (C.airFps >= 60 || airHeld >= 1 / C.airFps); if (held < 1 / rate) { if (due && chosen) { const dt = Math.min(airHeld, 0.25); airHeld = C.airFps >= 60 ? 0 : airHeld % (1 / C.airFps); airLook(pl); strike(Air.pose(chosen, pl, dt), pl, true); thrown(); if (C.giant) root.scale.multiplyScalar(C.giant); root.updateMatrixWorld(true); scarf.update(dt, pl); } return; } const step = Math.min(held, 0.2); held = held > 0.5 ? 0 : held % (1 / rate); const pace = paceOf() / C.fps; beatF += pace; beat = beatF | 0; fidget(step);
     if (pl.state !== lastSt) { lastSt = pl.state; stateB = 0; } else stateB += pace;
     const wide = pl.crash || pl.rag ? 1.5 : 1, shut = !pl.rag && beat % 41 < 2 ? 0.12 : 1; for (const e of eyes) e.scale.set(wide, (wide > 1 ? 1.4 : 1) * shut, 1);
     if (pl.rag) { flop(pl.rag); tumble(pl); }
     else {
       chest.position.x = head.position.x = 0; if (pl.hang || pl.crash) face = Math.atan2(-pl.wall.x, -pl.wall.z); else airLook(pl);
-      const live = Air.live; fine = C.fps > 20; chosen = ease(choose(pl), pl); fine = false; if (!live) { Air.seen(chosen); strike(chosen, pl, true); } else if (due) { strike(Air.pose(chosen, pl, Math.min(airHeld, 0.25)), pl, true); thrown(); airHeld = C.airFps >= 60 ? 0 : airHeld % (1 / C.airFps); } actB += pace; if ((!live || due) && C.giant) root.scale.multiplyScalar(C.giant);
+      const live = Air.live; fine.on = C.fps > 20; chosen = Air.carried(ease(choose(pl), pl), pl); fine.on = false; if (!live) { Air.seen(chosen, pl, step); strike(chosen, pl, true); } else if (due) { strike(Air.pose(chosen, pl, Math.min(airHeld, 0.25)), pl, true); thrown(); airHeld = C.airFps >= 60 ? 0 : airHeld % (1 / C.airFps); } actB += pace; if ((!live || due) && C.giant) root.scale.multiplyScalar(C.giant);
     }
     if (bob || bobV) { bobV -= (bob * 190 + bobV * 11) * step; bob = Math.max(-0.05, Math.min(0.3, bob + bobV * step)); if (Math.abs(bob) + Math.abs(bobV) < 0.004) bob = bobV = 0; } hat.position.y = 0.5575 + Math.max(0, bob); // a hat hops when you land
     piece(); root.updateMatrixWorld(true); scarf.update(Air.live ? dt : step, pl); ghost();
@@ -524,7 +521,7 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
       // Plant the lower foot: hip height comes from how far the legs actually reach
       const reach = (h, k) => THIGH * cos(h) + SHIN * cos(h - k) + 0.055, y = t.y ?? Math.max(reach(t.Lh, t.Lk), reach(t.Rh, t.Rk)) + t.lift;
       const T = pl.trick || (me && C.act && C.act.trick), side = pl.state === 'grind' && !(pl.rail && pl.rail.under > 0.45) ? 1.15 : 0; root.rotation.set(0, face + side, 0); root.scale.set(1 / Math.sqrt(t.sq), t.sq, pl.crash ? 0.6 : 1 / Math.sqrt(t.sq));
-      spin.position.y = MID; spin.rotation.set(flip ? flipDir * (1 - flip) * Math.PI * 2 : 0, 0, t.roll * D); if (T) spin.rotation.set(...Tricks.at(T.id, T.t).rot); else if (pl.state === 'ceil') spin.rotation.z = Math.PI; if (t.back && !flip) { const r = spin.rotation; r.set(r.x + t.back[0], r.y + t.back[1], r.z + t.back[2]); } if (me) turned = T ? [spin.rotation.x, spin.rotation.y, spin.rotation.z] : t.back || [0, 0, 0]; pelvis.position.y = y - MID;
+      spin.position.y = MID; spin.rotation.set(0, 0, t.roll * D); if (T) spin.rotation.set(...Tricks.at(T.id, T.t).rot); else if (pl.state === 'ceil') spin.rotation.z = Math.PI; if (t.back) { const r = spin.rotation; r.set(r.x + t.back[0], r.y + t.back[1], r.z + t.back[2]); } if (me) turned = T ? [spin.rotation.x, spin.rotation.y, spin.rotation.z] : t.back || [0, 0, 0]; pelvis.position.y = y - MID;
       pelvis.rotation.set(t.lean * D, 0, 0); chest.rotation.set(t.bend * D, turn, 0); neck.rotation.set(0, 0, 0); head.rotation.set((t.nod - t.bend * 0.4) * D, -turn - side * 0.85, 0);
       const up = (t.lean + t.bend) * 0.45;
       for (const [A, a, o, e, sd] of [[AL, t.La, t.Lo, t.Le, 1], [AR, t.Ra, t.Ro, t.Re, -1]]) { A.u.rotation.set(-(a + up) * D, 0, o * sd * D, 'ZXY'); A.l.rotation.set(-e * D, 0, 0); const H = sd > 0 ? t.HL : t.HR; if (H) reachFor(A, H, sd); }
@@ -543,11 +540,11 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
   function rivalWear(who) { rivalW = who; { const f = !!(who && who.mate); for (const m of [own, rivalK]) { m.uniforms.uS.value = f ? 1 : 0; m.transparent = !f; m.depthWrite = f; m.needsUpdate = true; } } own.uniforms.uC.value.setHex(who ? who.tint : 0x4dbdff).multiplyScalar(who ? 0.8 : 1); const w = who && Wear.clean(who.look); [['hat', 'h1', 'h2', Wear.HATS], ['face', 'f1', 'f2', Wear.FACES], ['back', 'b1', 'b2', Wear.BACKS]].forEach(([k, a, b, l], n) => put(rivalX[n].m, w ? k === 'back' ? unset(Wear.backs(w)) : Wear.boxes(w[k], w[a], w[b], l, undefined, k === 'face' ? Wear.boxes(w.hat, w.h1, w.h2) : null) : [])); }
   function rival(g, dt) {
     rivalG.visible = !!g; if (!g) return; own.uniforms.uG.value = rivalK.uniforms.uG.value = C.ghostN || 1; if ((g.who || null) !== rivalW) rivalWear(g.who || null); const s = g.speed; RV.stride += Math.min(s / (3.2 + s * 0.22) * 8, 22) * dt; rivalG.position.set(g.p.x, g.p.y, g.p.z); if ((RV.held += dt) < 1 / Math.max(C.fps, 30)) return; const turnK = 1 - Math.exp(-13 * RV.held); RV.held = 0; // smoother than your own runner: nothing of it lags behind your hands
-    const keep = [stride, face, flip, act, stateB, beat, shown, tween, kind, turned, C.act], ry = root.scale.clone(), rp = root.position.clone(); for (const [o, p, q, k] of bones) { p.copy(o.position); q.copy(o.quaternion); k.copy(o.scale); }
-    RV.stateB = g.state === RV.last ? RV.stateB + 1 : 0; RV.last = g.state; stride = RV.stride; flip = 0; act = ''; stateB = RV.stateB; beat = ++RV.beat; tween = RV.tween; kind = RV.kind; turned = RV.turned; C.act = g.act || null; if (g.face !== undefined) RV.face = g.face; else if (s > 0.6) RV.face += angDelta(Math.atan2(g.v.x, g.v.z), RV.face) * turnK; face = RV.face;
+    const keep = [stride, face, act, stateB, beat, shown, tween, kind, turned, C.act], ry = root.scale.clone(), rp = root.position.clone(); for (const [o, p, q, k] of bones) { p.copy(o.position); q.copy(o.quaternion); k.copy(o.scale); }
+    RV.stateB = g.state === RV.last ? RV.stateB + 1 : 0; RV.last = g.state; stride = RV.stride; act = ''; stateB = RV.stateB; beat = ++RV.beat; tween = RV.tween; kind = RV.kind; turned = RV.turned; C.act = g.act || null; if (g.face !== undefined) RV.face = g.face; else if (s > 0.6) RV.face += angDelta(Math.atan2(g.v.x, g.v.z), RV.face) * turnK; face = RV.face;
     // Every limb glides toward the pose it should be in, faster for a trick
     { const t = { ...choose(g) }, was = RV.shown, w = g.trick ? 0.6 : 0.42; if (was) for (const q in TWEEN) if (t[q] != null && was[q] != null) t[q] = was[q] + (t[q] - was[q]) * w; RV.shown = t; strike(t, g, true); } RV.turned = turned; root.position.set(0, 0, 0); root.updateMatrixWorld(true); parts.forEach((o, i) => { rivals[i].matrix.copy(o.matrixWorld); rivals[i].matrixWorldNeedsUpdate = true; }); for (const { o, m } of rivalX) if (m.visible) { m.matrix.copy(o.matrixWorld); m.matrixWorldNeedsUpdate = true; }
-    [stride, face, flip, act, stateB, beat, shown, tween, kind, turned, C.act] = keep; for (const [o, p, q, k] of bones) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(k); } root.scale.copy(ry); root.position.copy(rp); root.updateMatrixWorld(true);
+    [stride, face, act, stateB, beat, shown, tween, kind, turned, C.act] = keep; for (const [o, p, q, k] of bones) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(k); } root.scale.copy(ry); root.position.copy(rp); root.updateMatrixWorld(true);
   }
   return rival; }
   const racers = []; function rival(L, dt) { const n = L ? L.length : 0; while (racers.length < Math.max(1, n)) racers.push(racer()); racers.forEach((f, k) => f(L && L[k] || null, dt)); }
@@ -576,10 +573,10 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
     const f = Math.min(1, h.t / h.end), k = h.k, arc = 4 * f * (1 - f); p.trick = k === 'trick' && f > 0.14 && f < 0.88 ? { id: h.trick, t: (f - 0.14) / 0.74 } : null; p.state = k === 'run' ? 'run' : k === 'trick' ? 'air' : k; p.ground = k === 'run' || k === 'slide' || k === 'grind'; p.v.y = k === 'trick' ? 9 * (1 - 2 * f) : 0; p.wall = k === 'wall' ? { x: h.dir, z: 0 } : null; p.dashAir = k === 'dash' && h.dir > 0; p.speed = p.v.z = k === 'run' ? 13 : 18;
     h.y += ((k === 'trick' ? arc * 0.5 : k === 'slide' ? 0.42 : k === 'wall' || k === 'dash' ? 0.25 : k === 'grind' ? 0.15 : 0) - h.y) * (1 - Math.exp(-14 * dt)); h.stride += Math.min(p.speed / (3.2 + p.speed * 0.22) * 8, 22) * dt; holoG.position.y = h.y; holoG.rotation.y = -0.55 + 0.5 * Math.sin(h.clock * 0.35); holoG.updateMatrixWorld();
     if ((h.held += dt) < 1 / (C.fps * (p.trick || h.tween ? 1.6 : 1))) return; h.held = 0;
-    const keep = [stride, face, flip, act, stateB, beat, shown, tween, kind, turned, C.act], ry = root.scale.clone(), rp = root.position.clone(); for (const [o, a, q, s] of bones) { a.copy(o.position); q.copy(o.quaternion); s.copy(o.scale); }
-    h.stateB = p.state === h.last ? h.stateB + 1 : 0; h.last = p.state; h.beat++; stride = h.stride; face = 0; flip = 0; act = ''; stateB = h.stateB; beat = h.beat; shown = h.shown; tween = h.tween; kind = h.kind; turned = h.turned; C.act = null;
+    const keep = [stride, face, act, stateB, beat, shown, tween, kind, turned, C.act], ry = root.scale.clone(), rp = root.position.clone(); for (const [o, a, q, s] of bones) { a.copy(o.position); q.copy(o.quaternion); s.copy(o.scale); }
+    h.stateB = p.state === h.last ? h.stateB + 1 : 0; h.last = p.state; h.beat++; stride = h.stride; face = 0; act = ''; stateB = h.stateB; beat = h.beat; shown = h.shown; tween = h.tween; kind = h.kind; turned = h.turned; C.act = null;
     strike(ease(choose(p), p), p, true); h.shown = shown; h.tween = tween; h.kind = kind; h.turned = turned; root.position.set(0, 0, 0); root.updateMatrixWorld(true); parts.forEach((o, i) => { holoP[i].matrix.copy(o.matrixWorld); holoP[i].matrixWorldNeedsUpdate = true; }); for (const { o, m } of holoX) { m.matrix.copy(o.matrixWorld); m.matrixWorldNeedsUpdate = true; }
-    [stride, face, flip, act, stateB, beat, shown, tween, kind, turned, C.act] = keep; for (const [o, a, q, s] of bones) { o.position.copy(a); o.quaternion.copy(q); o.scale.copy(s); } root.scale.copy(ry); root.position.copy(rp); root.updateMatrixWorld(true);
+    [stride, face, act, stateB, beat, shown, tween, kind, turned, C.act] = keep; for (const [o, a, q, s] of bones) { o.position.copy(a); o.quaternion.copy(q); o.scale.copy(s); } root.scale.copy(ry); root.position.copy(rp); root.updateMatrixWorld(true);
   }
   // On the starting screen the ground melts into the sky before it ends, so its edge never shows
   let edgeC = null, edgeB = null; function edgeOf() {
@@ -853,17 +850,17 @@ float s=fract(d*.8-t*.35),b=fract(floor((p.y*2.6+q.x*.5+n.y*.4)*12.)/12.);return
   }
 
   function event(e, d, pl) {
-    if (e === 'perfect') { burst(PAL.yellow, 4.5, d === 'wall' ? pl.wall : null); puff(12, 5); C.kick = 13; if (d === 'dash' || d === 'wall') { flip = 1; flipDir = d === 'wall' ? -1 : 1; } held = 1; }
-    else if (e === 'grind') { puff(8, 4); C.kick = 5; held = 1; } else if (e === 'trick') { flip = 0; held = 1; } else if (e === 'trickDone') burst(0xffffff, 1.6); else if (e === 'ceil') { puff(8, 4, 1.8); C.kick = 6; held = 1; }
+    if (e === 'perfect') { burst(PAL.yellow, 4.5, d === 'wall' ? pl.wall : null); puff(12, 5); C.kick = 13; held = 1; }
+    else if (e === 'grind') { puff(8, 4); C.kick = 5; held = 1; } else if (e === 'trick') held = 1; else if (e === 'trickDone') burst(0xffffff, 1.6); else if (e === 'ceil') { puff(8, 4, 1.8); C.kick = 6; held = 1; }
     else if (e === 'drifting') burst(d > 1 ? PAL.yellow : 0xffffff, 1.4 + d); else if (e === 'drift') { burst(PAL.yellow, 3 + d * 2); puff(14, 6); C.kick = 6 + d * 7; }
-    else if (e === 'drop') { puff(5, 3, 1.6); flip = 0; held = 1; }
+    else if (e === 'drop') { puff(5, 3, 1.6); held = 1; }
     else if (e === 'dash') { burst(0xffffff, 2.2); C.kick = 6; puff(5, 3); held = 1; }
     else if (e === 'land') { bobV = Math.min(3.6, 0.8 + d * 0.09); C.dip = C.fx ? Math.min(0.5, d * 0.016) : 0; if (C.fx && d > 9 && outfit.shoe !== 'none') burst(outfit.g1 & 0xffffff, Math.min(3, 0.9 + d * 0.04)); puff(Math.min(10, d / 2.5 | 0), 2.5); if (d > 9) play('land'); }
-    else if (e === 'airjump') { burst(0xffffff, 1.8); flip = 1; flipDir = 1; held = 1; } else if (e === 'walljump') { burst(PAL.coral, 2, pl.wall); play('kick'); }
+    else if (e === 'airjump') { burst(0xffffff, 1.8); held = 1; } else if (e === 'walljump') { burst(PAL.coral, 2, pl.wall); play('kick'); }
     else if (e === 'jump' || e === 'miss' || e === 'slide' || e === 'mantle') held = 1;
-    else if (e === 'hoop') { for (let n = 0; n < d; n++) burst(PAL.hoops[d - 1], 4 + n * 3 + d); puff(d * 8, 4 + d * 3); C.kick = 8 + d * 6; held = 1; if (d > 1) { flip = 1; flipDir = 1; } } else if (e === 'light') puff(3, 4, 0.8); else if (e === 'boost' || e === 'thread') { puff(10, 6); C.kick = 7; }
-    else if (e === 'toy') { burst(World.TOYS[d].col, d === 'rocket' ? 26 : d === 'ice' ? 4 : 14); if (d !== 'ice' && d !== 'charge') { C.kick = d === 'rocket' || d === 'over' ? 18 : 10; held = 1; } if (d === 'rocket' || d === 'toss') puff(24, 14); if (d === 'toss') { flip = 1; flipDir = 1; } }
-    else if (e === 'pad') { burst(PAL.yellow, 3); C.kick = 8; held = 1; } else if (e === 'launch') { burst(PAL.yellow, 16); puff(24, 14); C.kick = 16; flip = 1; flipDir = -1; held = 1; }
+    else if (e === 'hoop') { for (let n = 0; n < d; n++) burst(PAL.hoops[d - 1], 4 + n * 3 + d); puff(d * 8, 4 + d * 3); C.kick = 8 + d * 6; held = 1; } else if (e === 'light') puff(3, 4, 0.8); else if (e === 'boost' || e === 'thread') { puff(10, 6); C.kick = 7; }
+    else if (e === 'toy') { burst(World.TOYS[d].col, d === 'rocket' ? 26 : d === 'ice' ? 4 : 14); if (d !== 'ice' && d !== 'charge') { C.kick = d === 'rocket' || d === 'over' ? 18 : 10; held = 1; } if (d === 'rocket' || d === 'toss') puff(24, 14); }
+    else if (e === 'pad') { burst(PAL.yellow, 3); C.kick = 8; held = 1; } else if (e === 'launch') { burst(PAL.yellow, 16); puff(24, 14); C.kick = 16; held = 1; }
     else if (e === 'impact') { burst(0xffffff, 3, pl.wall); puff(10, 5, 1); C.kick = -8; held = 1; }
     else if (e === 'crash') { puff(26, 7, 1); held = 1; } else if (e === 'grab' || e === 'getup') { puff(4, 1.5, e === 'grab' ? 1.6 : 0); held = 1; }
   }

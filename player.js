@@ -22,9 +22,11 @@ const TUNE = {
   boost: 24, boostUp: 15,                // what a perfect dash jump pays
   stamina: 3, dashCost: 1, jumpCost: 0.6,  // one bar for dashes and air jumps, measured in dashes
   startStam: 1, backStam: 1.5,            // levels only: what you set off with, and what you have after a fall, however much you had before
-  refill: 0.5, refillRun: 0.2, gateRefill: 0.5,           // what a fresh skillful move gives back in the sandbox and in a level (more with a combo going), and what a checkpoint does
-  refillRamp: 1, refillFast: 0.6,           // the share of that a ramp launch pays, and the share any move still pays at 90 and over (from 40 it starts to fall). That second one is for the sandbox and levels marked lean: elsewhere it cost too many runs
-  stamRegen: 1, stamRegenAir: 5,           // sandbox only: seconds to win back one dash by itself, on the ground and in the air
+  gateRefill: 0.5,                         // what a checkpoint gives back
+  sLevel: 100, sSand: 150,                 // what the stamina moves win (sa_ and sc_ below) is worth in a level and in the sandbox, in %
+  sRepA: 30, sRepB: 60, sMult: 5,          // how much of it is left each time you repeat a simple move or a hard one (%), and what every level of the combo adds (%)
+  refillFast: 0.6,                         // the share any move still pays at 90 and over (from 40 it starts to fall). For the sandbox and levels marked lean: elsewhere it cost too many runs
+  stamRegen: 2.5, stamRegenAir: 12,           // sandbox only: seconds to win back one dash by itself, on the ground and in the air
   wallTime: 2.4,                           // seconds you can run along one wall. Wall runs and wall jumps cost no stamina
   slideFric: 1.6, slideGrav: 30, slideUp: 0.2, slideDrag: 0.0006, slideTurn: 3, slideKick: 3,
   landPay: 11, landWin: 0.09,               // clean landing: the most it pays, and how long before touchdown you may press slide
@@ -79,6 +81,16 @@ class Ragdoll {
 
 // Blocks that throw you off the moment you touch them, the ones only the sandbox has, and the top speed of its overdrive strip
 const SPRING = { pad: 1, launch: 1, toss: 1, rocket: 1, tramp: 1 }, TOSS = { toss: 1, rocket: 1, tramp: 1 }, OVER = 155;
+// Stamina won by every kind of move, in % of one dash, the first time you do it. Simple moves win next to nothing, hard ones a lot
+const STAMPAY = { slide: 1, strafe: 4, boost: 2, hoop1: 3, hoop2: 5, hoop3: 8, balloon: 3, ramp: 4, rush: 4, toy: 4, wall: 3, walljump: 4, grind: 4, trickagain: 1,
+  railhop: 12, trick: 10, trickrail: 20, drift: 12, surf: 10, swing: 12, launch: 16, corner: 16, ceil: 22, perfectdash: 16, perfectland: 10, perfectwall: 28, perfectledge: 14, perfectpad: 12, thread1: 14, thread2: 32 };
+const STAMEASY = { slide: 1, strafe: 1, boost: 1, hoop1: 1, hoop2: 1, hoop3: 1, balloon: 1, ramp: 1, rush: 1, toy: 1, wall: 1, walljump: 1, grind: 1, trickagain: 1 };
+// Won on top of that by moves in a row, last one last. Their names are in titles.js
+const STAMROW = { 'wall walljump wall': 4, 'walljump walljump walljump': 3, 'perfectwall perfectwall': 30, 'perfectdash hoop': 16, 'perfectdash hoop hoop': 24, 'perfectdash perfectwall': 40, 'perfectland perfectdash': 22, 'slide perfectdash': 10, 'slide launch': 8, 'launch perfectland': 20, 'launch hoop': 12, 'launch hoop perfectland': 45,
+  'grind trick': 14, 'grind walljump': 12, 'grind perfectdash': 24, 'grind hoop': 14, 'trick trick': 14, 'trick perfectland': 30, 'trick hoop': 22, 'ceil perfectdash': 36, 'ceil walljump': 22, 'drift perfectdash': 24, 'drift launch': 24, 'perfectledge perfectdash': 30, 'perfectledge walljump': 20, 'perfectpad perfectpad': 24, 'perfectpad hoop': 20, 'perfectpad trick': 24,
+  'wall perfectwall hoop': 36, 'boost launch': 8, 'boost perfectdash': 12, 'swing trick': 26, 'swing perfectland': 28, 'surf launch': 20, 'surf perfectdash': 28, 'surf trick': 26, 'balloon balloon': 4, 'balloon hoop': 5, 'strafe surf': 8, 'strafe hoop': 6 };
+const stamRow = k => 'sc_' + k.replace(/ /g, '_'); for (const k in STAMPAY) TUNE['sa_' + k] = STAMPAY[k]; for (const k in STAMROW) TUNE[stamRow(k)] = STAMROW[k];
+
 class Player {
   static HANG = 2.05; // how far under a rail you hang
   static TRICKS = { front: 'Front flip', back: 'Backflip', left: 'Left cork', right: 'Right cork', star: 'Starfish', spin: 'Pirouette', sit: 'Armchair', fly: 'Superhero', heli: 'Helicopter', layout: 'Layout', twist: 'Full twist', barrel: 'Barrel roll', cannon: 'Cannonball', split: 'Split', kick: 'Spin kick', bike: 'Bicycle', scorpion: 'Scorpion', guitar: 'Air guitar', nap: 'Nap', lotus: 'Meditate', drill: 'Drill', swan: 'Swan', lean: 'Lean back' };
@@ -90,7 +102,7 @@ class Player {
     this.dashT = -1; this.dashAir = false; this.dashSpd = 0; this.dir = { x: 0, z: -1 }; this.dashCd = 0;
     this.slide = false; this.slideCd = 0; this.slideMin = 0;
     this.wall = null; this.wallT = 0; this.wallAge = 9; this.wallRun = 0; this.wallLock = 0; this.wallHops = 0; this.lastWall = null; this.fat = 1; this.pre = { x: 0, z: 0 };
-    this.arc = null; this.hopN = 0; this.reps = {}; this.tapAir = -1; this.late = false; this.ice = this.mag = this.charge = this.bumpT = this.surf = 0; this.surfN = this.surfI = null; this.rope = null; this.ropeLock = 0; this.bal = {}; this.strafed = 0; this.sway = this.lookV = this.str = this.strV = this.strS = this.strCd = this.strT = this.strQ = 0; this.strG = -1; this.strA = null; this.lookA = null; this.surfOn = 0; this.loose = 0; this.man = null; this.hang = null; this.lead = 0; this.ledgeT = 0; this.ledgeLock = 0; this.crash = null; this.rag = null; this.rail = null; this.railLock = 0; this.lastRail = null; this.trick = null; this.trickBuf = 0; this.tricks = 0; this.lastTrick = ''; this.ceil = 0; this.ceilKey = null; this.drift = 0; this.driftWay = 0; this.driftN = 0; this.driftGap = 0; this.head = this.bend = 0; this.plunge = 0; this.getup = 0; this.chain = 0; this.still = 0; this.padN = 0; this.solid = 0; this.hoopId = 0; this.hoopT = 0; this.ride = 0; this.shield = 0; this.inWind = null; this.combo = 0; this.comboT = 0; this.comboLog = []; this.comboTop = 0; this.hoopSg = 0; this.hoopStr = null; this.rush = null; this.corner = false; this.carry = 0; this.soft = false; this.slowT = 0; this.jet = null; this.heavy = 0; this.lat = 0; this.threads = 0; this.drop = this.dropLock = this.dove = this.deep = this.sink = false; this.clean = this.cleanV = this.cleanCd = this.landN = this.pool = 0; this.quick = 4; this.deck = null;
+    this.arc = null; this.hopN = 0; this.reps = {}; this.tapAir = -1; this.late = false; this.ice = this.mag = this.charge = this.bumpT = this.surf = 0; this.surfN = this.surfI = null; this.rope = null; this.ropeLock = 0; this.bal = {}; this.strafed = 0; this.sway = this.lookV = this.str = this.strV = this.strS = this.strCd = this.strT = this.strQ = 0; this.strG = -1; this.strA = null; this.lookA = null; this.surfOn = 0; this.loose = 0; this.man = null; this.hang = null; this.lead = 0; this.ledgeT = 0; this.ledgeLock = 0; this.crash = null; this.rag = null; this.rail = null; this.railLock = 0; this.lastRail = null; this.trick = null; this.trickBuf = 0; this.tricks = 0; this.lastTrick = ''; this.ceil = 0; this.ceilKey = null; this.drift = 0; this.driftWay = 0; this.driftN = 0; this.driftGap = 0; this.head = this.bend = 0; this.plunge = 0; this.getup = 0; this.chain = 0; this.still = 0; this.padN = 0; this.solid = 0; this.hoopId = 0; this.hoopT = 0; this.ride = 0; this.shield = 0; this.inWind = null; this.combo = 0; this.comboT = 0; this.comboLog = []; this.rowN = {}; this.repN = 0; this.trickOld = false; this.comboTop = 0; this.hoopSg = 0; this.hoopStr = null; this.rush = null; this.corner = false; this.carry = 0; this.soft = false; this.slowT = 0; this.jet = null; this.heavy = 0; this.lat = 0; this.threads = 0; this.drop = this.dropLock = this.dove = this.deep = this.sink = false; this.clean = this.cleanV = this.cleanCd = this.landN = this.pool = 0; this.quick = 4; this.deck = null;
   }
   get speed() { return Math.hypot(this.v.x, this.v.z); }
   get dashFrac() { return this.dashT < 0 ? -1 : this.dashT / (this.dashAir ? TUNE.airDashTime : TUNE.dashTime); }
@@ -110,12 +122,18 @@ class Player {
   // The same move over and over pays less and less: the first two pay well, the fourth about a third, the tenth next to nothing.
   // Any other move takes it back to where the fourth was, and only a second kind of move in between takes it back further
   tired(kind) {
-    const L = this.reps = this.reps || {}, m = L[kind] = L[kind] || { n: 0, by: '' }, f = Math.min(1, TUNE.repKeep ** (m.n - 1)); m.n++;
+    const L = this.reps = this.reps || {}, m = L[kind] = L[kind] || { n: 0, by: '' }, f = Math.min(1, TUNE.repKeep ** (m.n - 1)); this.repN = m.n; m.n++;
     for (const k in L) if (k !== kind) { const o = L[k]; if (o.n > 3) o.n = 3; else if (o.by !== kind) o.n /= 2; o.by = kind; } return f;
   }
+  // Stamina won by the move just made, in dashes. Doing it again wins less each time, and moves that go together win extra
+  wins(kind, name, level) {
+    const k = kind.startsWith('toy') ? 'toy' : kind === 'trick' ? (name && this.trickOld ? 'trickagain' : this.rail ? 'trickrail' : 'trick') : kind === 'grind' && name === 'Rail hop' ? 'railhop' : kind, log = this.comboLog.map(q => q.startsWith('hoop') ? 'hoop' : q), three = log.slice(-3).join(' '), two = log.slice(-2).join(' '), row = log.length > 2 && STAMROW[three] !== undefined ? three : log.length > 1 && STAMROW[two] !== undefined ? two : '';
+    let won = (TUNE['sa_' + k] || 0) * ((STAMEASY[k] ? TUNE.sRepA : TUNE.sRepB) / 100) ** this.repN * (TUNE.hopT && (kind === 'strafe' || (kind === 'slide' || kind === 'perfectland') && this.hopN > 0) ? TUNE.hbStam / 100 : 1);
+    if (row) { const n = this.rowN[row] || 0; this.rowN[row] = n + 1; won += TUNE[stamRow(row)] * ((row.split(' ').every(q => STAMEASY[q] || q === 'hoop') ? TUNE.sRepA : TUNE.sRepB) / 100) ** n; }
+    return won / 100 * (World.course && !World.course.def.hall ? TUNE.sLevel : TUNE.sSand) / 100 * (World.course && !World.course.def.lean ? 1 : 1 - (1 - TUNE.refillFast) * Math.max(0, Math.min(1, (this.speed - 40) / 50))) * (1 + level * TUNE.sMult / 100);
+  }
   score(kind, pts, name) {
-    const f = this.tired(kind), was = Math.floor(this.combo), stam = this.stam; this.give((World.course && !World.course.def.hall ? TUNE.refillRun : TUNE.refill) * pts * (kind === "launch" ? TUNE.refillRamp : 1) * (TUNE.hopT && (kind === 'strafe' || (kind === 'slide' || kind === 'perfectland') && this.hopN > 0) ? TUNE.hbStam / 100 : 1) * (World.course && !World.course.def.lean ? 1 : 1 - (1 - TUNE.refillFast) * Math.max(0, Math.min(1, (this.speed - 40) / 50))) * (1 + was * 0.08) * f); // stamina comes from moving well, and from mixing it up
-    if (this.stam > stam + 1e-3) this.emit('won', this.stam - stam); this.comboLog.push(kind); if (this.comboLog.length > 4) this.comboLog.shift();
+    const f = this.tired(kind), was = Math.floor(this.combo), stam = this.stam; this.comboLog.push(kind); if (this.comboLog.length > 4) this.comboLog.shift(); this.give(this.wins(kind, name, was)); if (this.stam > stam + 1e-3) this.emit('won', this.stam - stam); // stamina comes from moving well, and from mixing it up
     this.combo = Math.min(10, this.combo + pts * f / (1 + 0.15 * was)); const full = TUNE.comboTime - was * 0.15;
     this.comboT = pts >= 0.5 && f > 0.25 ? full : Math.min(full, Math.max(0, this.comboT) + 1.4 * f); const now = Math.floor(this.combo); this.comboTop = Math.max(this.comboTop, now);
     // The top of the combo gives a shove, the way you are already going
@@ -124,7 +142,7 @@ class Player {
   }
   comboStep(dt) {
     if (this.combo <= 0 || this.ride > 0) return; this.comboT -= dt * (this.ground || this.rag ? 1 : 0.55); // time in the air counts about half
-    if (this.comboT < 0) { this.combo = Math.max(0, this.combo - 1.5 * dt); if (!this.combo) { this.comboLog = []; this.on("comboEnd", this.comboTop); this.comboTop = 0; } }
+    if (this.comboT < 0) { this.combo = Math.max(0, this.combo - 1.5 * dt); if (!this.combo) { this.comboLog = []; this.rowN = {}; this.on("comboEnd", this.comboTop); this.comboTop = 0; } }
   }
   emit(e, d) {
     this.on(e, d); const m = e === "perfect" ? { dash: [1, "Perfect dash"], wall: [1.3, "Perfect kick"], land: [1, "Clean landing"], ledge: [0.8, "Ledge slide"], pad: [0.8, "Perfect bounce"] }[d]
@@ -243,7 +261,7 @@ class Player {
   // The way you push picks the trick, and no push at all gives something sillier. It pays once it is over, a new one more than the last one again
   trickStep(i, dt, wx, wz, wl) {
     if (i.trickP) { this.trickBuf = 0.22; this.trickNo = i.trickN || 0; } else this.trickBuf -= dt; // a press a moment too early still counts
-    const on = this.ground && !this.rail, t = this.trick; if (t) { const late = on && t.t > 0.75; if (on && !late) { this.trick = null; return; } t.t += dt / TUNE.trickTime; if (t.t < 1 && !late) return; this.trick = null; this.score('trick', t.id === this.lastTrick ? 0.35 : this.rail ? 0.9 : 0.7, Player.TRICKS[t.id]); if (this.rail) this.rail.v += this.gain(t.id === this.lastTrick ? 0.6 : 1.8); this.lastTrick = t.id; this.on('trickDone', t.id); return; }
+    const on = this.ground && !this.rail, t = this.trick; if (t) { const late = on && t.t > 0.75; if (on && !late) { this.trick = null; return; } t.t += dt / TUNE.trickTime; if (t.t < 1 && !late) return; this.trick = null; this.trickOld = t.id === this.lastTrick; this.score('trick', t.id === this.lastTrick ? 0.35 : this.rail ? 0.9 : 0.7, Player.TRICKS[t.id]); if (this.rail) this.rail.v += this.gain(t.id === this.lastTrick ? 0.6 : 1.8); this.lastTrick = t.id; this.on('trickDone', t.id); return; }
     if (!(this.trickBuf > 0) || on || this.wallRun > 0 || this.ceil > 0 || this.jet || (this.airT < 0.03 && !this.rail) || (this.rail && this.rail.under > 0.4)) return;
     const s = this.speed, a = wl > 0.3 ? s > 2 ? [(v => v.x * wx + v.z * wz)(this.v) / s, (v => v.x * wz - v.z * wx)(this.v) / s] : [1, 0] : null; // how far along, and how far across
     const F = i.face !== undefined && wl > 0.3 ? [Math.sin(i.face) * wx + Math.cos(i.face) * wz, Math.sin(i.face) * wz - Math.cos(i.face) * wx] : a; // against the way you look, where that is known
